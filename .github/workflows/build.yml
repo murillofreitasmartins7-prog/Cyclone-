@@ -3,13 +3,7 @@ name: build
 on:
   push:
     branches: ["**"]
-    tags: ["v*"]
   workflow_dispatch:
-    inputs:
-      versao:
-        description: "Tag do release (ex.: v0.1.0)"
-        required: true
-        default: v0.1.0
 
 permissions:
   contents: write
@@ -31,12 +25,11 @@ jobs:
 
       - name: Localizar o projeto
         run: |
-          ZIP=$(find . -name '*roughstorm*.zip' | head -n 1)
+          ZIP=$(find . -iname '*roughstorm*.zip' | head -n 1)
           if [ -n "$ZIP" ]; then unzip -o -q "$ZIP" -d _zip; fi
           FILE=$(grep -rl --include=build.gradle 'com.roughstorm' . | head -n 1)
           if [ -z "$FILE" ]; then
-            echo "::error::build.gradle do RoughStorm não encontrado. Envie o zip ou os arquivos do projeto."
-            find . -maxdepth 3 -not -path './.git*'
+            echo "::error::Projeto não encontrado. Envie o zip do mod para o repositório."
             exit 1
           fi
           echo "DIR=$(dirname "$FILE")" >> "$GITHUB_ENV"
@@ -44,21 +37,11 @@ jobs:
       - name: Compilar
         run: gradle -p "$DIR" build --stacktrace
 
-      - name: Guardar o .jar
-        uses: actions/upload-artifact@v4
-        with:
-          name: roughstorm
-          path: ${{ env.DIR }}/build/libs/*.jar
-          if-no-files-found: error
-
       - name: Publicar no Releases
-        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.versao || github.ref_name }}
+          TAG: v0.1.${{ github.run_number }}
         run: |
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$DIR"/build/libs/*.jar --clobber
-          else
-            gh release create "$TAG" "$DIR"/build/libs/*.jar --target "$GITHUB_SHA" --title "RoughStorm $TAG" --generate-notes
-          fi
+          gh release create "$TAG" "$DIR"/build/libs/*.jar \
+            --target "$GITHUB_SHA" --title "RoughStorm $TAG" --generate-notes \
+          || gh release upload "$TAG" "$DIR"/build/libs/*.jar --clobber
