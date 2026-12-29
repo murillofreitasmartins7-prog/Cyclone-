@@ -29,14 +29,26 @@ jobs:
         with:
           gradle-version: "8.8"
 
+      - name: Localizar o projeto
+        run: |
+          ZIP=$(find . -name '*roughstorm*.zip' | head -n 1)
+          if [ -n "$ZIP" ]; then unzip -o -q "$ZIP" -d _zip; fi
+          FILE=$(grep -rl --include=build.gradle 'com.roughstorm' . | head -n 1)
+          if [ -z "$FILE" ]; then
+            echo "::error::build.gradle do RoughStorm não encontrado. Envie o zip ou os arquivos do projeto."
+            find . -maxdepth 3 -not -path './.git*'
+            exit 1
+          fi
+          echo "DIR=$(dirname "$FILE")" >> "$GITHUB_ENV"
+
       - name: Compilar
-        run: gradle build --stacktrace
+        run: gradle -p "$DIR" build --stacktrace
 
       - name: Guardar o .jar
         uses: actions/upload-artifact@v4
         with:
           name: roughstorm
-          path: build/libs/*.jar
+          path: ${{ env.DIR }}/build/libs/*.jar
           if-no-files-found: error
 
       - name: Publicar no Releases
@@ -46,7 +58,7 @@ jobs:
           TAG: ${{ inputs.versao || github.ref_name }}
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" build/libs/*.jar --clobber
+            gh release upload "$TAG" "$DIR"/build/libs/*.jar --clobber
           else
-            gh release create "$TAG" build/libs/*.jar --target "$GITHUB_SHA" --title "RoughStorm $TAG" --generate-notes
+            gh release create "$TAG" "$DIR"/build/libs/*.jar --target "$GITHUB_SHA" --title "RoughStorm $TAG" --generate-notes
           fi
